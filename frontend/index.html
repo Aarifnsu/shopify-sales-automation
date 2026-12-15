@@ -14,12 +14,15 @@
     <div>
       <h1>Shopify Sales Automation</h1>
       <p class="muted" id="today"></p>
+      <span class="mode-badge demo" id="modeBadge"></span>
     </div>
     <div class="actions">
       <button id="syncAll" class="btn primary" type="button">সব স্টোর সিঙ্ক</button>
       <a class="btn" href="/settings">সেটিংস</a>
     </div>
   </header>
+
+  <div id="notices" class="notices" aria-live="assertive"></div>
 
   <main id="stores" class="grid" aria-live="polite">
     <p class="muted">লোড হচ্ছে…</p>

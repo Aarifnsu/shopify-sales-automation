@@ -196,3 +196,79 @@ h2 { font-size: 1.1rem; }
 .note { max-width: 800px; margin: 16px auto 0; }
 
 .error { color: var(--warn); font-size: 0.85rem; }
+
+/* ---- v2: টোকেন, সতর্কবার্তা, মোড ব্যাজ ---- */
+:root { --bad: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bad: #f87171; }
+}
+:root[data-theme="dark"] { --bad: #f87171; }
+
+.status.bad { color: var(--bad); border-color: var(--bad); }
+.status.demo { color: var(--accent); border-color: var(--accent); }
+
+.mode-badge {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.mode-badge.demo { color: var(--warn); border-color: var(--warn); }
+.mode-badge.live { color: var(--ok); border-color: var(--ok); }
+
+.notices { max-width: 1100px; margin: 0 auto 16px; display: grid; gap: 8px; }
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--bad);
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: var(--bad);
+}
+.btn.small { padding: 4px 10px; font-size: 0.85rem; }
+
+.empty.bad { color: var(--bad); }
+.foot-line { font-size: 0.8rem; }
+
+.setting-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.store-list { display: grid; gap: 14px; }
+.connection {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.field { display: grid; gap: 4px; flex: 1 1 220px; min-width: 0; font-size: 0.85rem; color: var(--muted); }
+.field input,
+.form-row > input {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  width: 100%;
+  min-width: 0;
+}
+.form-row > input { flex: 1 1 260px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.result { font-size: 0.9rem; min-height: 0; }
+.result:empty { display: none; }
+.result.good { color: var(--ok); }
+.result.bad { color: var(--bad); }

@@ -13,16 +13,30 @@
   <header class="topbar">
     <div>
       <h1>কানেকশন সেটিংস</h1>
-      <p class="muted">প্রতি স্টোরের Shopify ও Meta কানেকশন চালু বা বন্ধ করুন।</p>
+      <p class="muted">টোকেন বসান, যাচাই করুন, এবং প্রতিটি কানেকশন চালু বা বন্ধ করুন।</p>
     </div>
     <a class="btn" href="/">হোমে ফিরুন</a>
   </header>
 
-  <main class="settings" id="settingsList">
-    <p class="muted">লোড হচ্ছে…</p>
+  <main class="settings">
+    <section class="setting-block" id="metaBox">
+      <h2>Meta টোকেন (সব স্টোরের জন্য)</h2>
+      <p class="muted">Meta টোকেন একটাই, সব স্টোরের অ্যাড ডাটায় ব্যবহার হয়। টোকেন সার্ভারে সংরক্ষিত হয়, ব্রাউজারে পুরোটা ফেরত আসে না।</p>
+      <p class="muted">বর্তমান: <span data-meta-masked>—</span></p>
+      <div class="form-row">
+        <input type="password" autocomplete="off" spellcheck="false" placeholder="নতুন Meta টোকেন" data-meta-input>
+        <button class="btn primary" type="button" data-meta-save>সেভ</button>
+        <button class="btn" type="button" data-meta-clear>মুছুন</button>
+      </div>
+      <div class="result" data-meta-result></div>
+    </section>
+
+    <div id="settingsList" class="store-list">
+      <p class="muted">লোড হচ্ছে…</p>
+    </div>
   </main>
 
-  <p class="muted note">টোকেন ও অ্যাকাউন্ট আইডি `.env` ফাইলে বসাতে হবে। এখানে শুধু চালু/বন্ধ করা যায়।</p>
+  <p class="muted note">টোকেন সার্ভারে সংরক্ষিত হয় (data/secrets.json)। এটি GitHub-এ যায় না। টোকেন কাজ না করলে হোম পেজে সতর্কবার্তা দেখাবে।</p>
 
   <script src="js/settings.js"></script>
 </body>
