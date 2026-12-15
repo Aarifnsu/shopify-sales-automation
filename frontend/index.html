@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shopify Sales Automation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Shopify Sales Automation</h1>
+      <p class="muted" id="today"></p>
+    </div>
+    <div class="actions">
+      <button id="syncAll" class="btn primary" type="button">সব স্টোর সিঙ্ক</button>
+      <a class="btn" href="/settings">সেটিংস</a>
+    </div>
+  </header>
+
+  <main id="stores" class="grid" aria-live="polite">
+    <p class="muted">লোড হচ্ছে…</p>
+  </main>
+
+  <template id="storeCardTemplate">
+    <article class="card" data-store="">
+      <div class="card-head">
+        <h2 class="store-name"></h2>
+        <span class="status" data-status></span>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" role="tab" data-tab="sales" type="button">সেলস</button>
+        <button class="tab" role="tab" data-tab="ads" type="button">অ্যাড</button>
+      </nav>
+      <section class="panel" data-panel="sales"></section>
+      <section class="panel hidden" data-panel="ads"></section>
+      <footer class="card-foot muted" data-updated></footer>
+    </article>
+  </template>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
