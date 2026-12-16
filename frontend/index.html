@@ -1,50 +1,106 @@
 <!doctype html>
 <html lang="bn">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shopify Sales Automation</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shopify Sales Automation</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
+<div class="wrap">
+
+<header class="top">
+  <div class="brand">
+    <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#2f5597" stroke="#ffffff" stroke-width="2.5"/><path d="M20 40 L28 30 L36 35 L46 22" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <div>
-      <h1>Shopify Sales Automation</h1>
-      <span class="mode-badge demo" id="modeBadge"></span>
+      <h1>Sales Automation</h1>
+      <p>Style Maniacs · Beauty with Thai · Maniacs Man</p>
     </div>
-    <p class="muted" id="today"></p>
-  </header>
+  </div>
+  <div class="top-meta">
+    <span id="modeBadge" class="mode-badge"></span>
+    <span id="today" class="muted"></span>
+  </div>
+</header>
 
-  <div id="notices" class="notices" aria-live="assertive"></div>
+<nav class="bar" id="mainBar" aria-label="মেনু"></nav>
+<div class="bar sub hidden" id="subBar" aria-label="স্টোরের অংশ"></div>
+<div class="bar period hidden" id="periodBar" aria-label="সময়কাল">
+  <span class="lbl">সময়কাল</span>
+  <div class="period-buttons" id="periodButtons"></div>
+  <div class="custom-range hidden" id="customRange">
+    <input type="date" id="fromDate" aria-label="শুরুর তারিখ">
+    <input type="date" id="toDate" aria-label="শেষের তারিখ">
+    <button type="button" id="applyCustom">দেখুন</button>
+  </div>
+</div>
 
-  <section class="hero">
-    <h2 class="hero-title">স্টোর বাছাই করুন</h2>
-    <p class="muted">সেলস রিপোর্ট ও অ্যাড অ্যানালাইসিস দেখতে একটি স্টোর বা সেটিংস বাছাই করুন।</p>
+<div id="notices"></div>
+<div id="message" class="message hidden"></div>
 
-    <nav class="hero-buttons" aria-label="প্রধান মেনু">
-      <a class="hero-btn" href="store.html?id=style-maniacs">
-        <span class="hero-name">Style Maniacs</span>
-        <span class="hero-sub" data-status-for="style-maniacs">যাচাই হচ্ছে…</span>
-      </a>
-      <a class="hero-btn" href="store.html?id=beauty-thai">
-        <span class="hero-name">Beauty with Thai</span>
-        <span class="hero-sub" data-status-for="beauty-thai">যাচাই হচ্ছে…</span>
-      </a>
-      <a class="hero-btn" href="store.html?id=maniacs-man">
-        <span class="hero-name">Maniacs Man</span>
-        <span class="hero-sub" data-status-for="maniacs-man">যাচাই হচ্ছে…</span>
-      </a>
-      <a class="hero-btn settings" href="settings.html">
-        <span class="hero-name">সেটিংস</span>
-        <span class="hero-sub">API সংযোগ, টোকেন ও চালু/বন্ধ</span>
-      </a>
-    </nav>
+<main>
+  <section id="view-home" class="view">
+    <div id="homeGrid" class="store-grid"></div>
   </section>
 
-  <script src="js/static-demo.js"></script>
-  <script src="js/app.js"></script>
+  <section id="view-store" class="view hidden">
+    <div class="store-head">
+      <h2 id="storeTitle"></h2>
+      <span id="rangeLabel" class="muted"></span>
+    </div>
+    <div id="storeMetrics" class="metrics"></div>
+    <div class="two">
+      <div class="card">
+        <h3 id="chartTitle"></h3>
+        <div class="chart-box"><canvas id="storeChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>দিনভিত্তিক হিসাব</h3>
+        <div class="table-wrap">
+          <table class="days">
+            <thead id="daysHead"></thead>
+            <tbody id="daysBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>বিশ্লেষণ</h3>
+      <ul id="analysisList" class="analysis-list"></ul>
+      <p id="analysisNote" class="muted"></p>
+    </div>
+  </section>
+
+  <section id="view-settings" class="view hidden">
+    <div class="card">
+      <h2>সেটিংস</h2>
+      <p class="muted">টোকেন ও অ্যাকাউন্ট আপনার নিজের PC-তে লোকাল সার্ভারে সেভ হয়, GitHub-এ যায় না। পাবলিক সাইটে এই পাতা শুধু দেখার জন্য।</p>
+      <div class="setting-block" id="metaBox">
+        <div class="conn-head"><strong>Meta অ্যাক্সেস টোকেন (একটাই)</strong></div>
+        <p class="muted">বর্তমান: <span data-meta-masked>নেই</span></p>
+        <label class="field"><span>নতুন টোকেন</span><input type="password" data-meta-input autocomplete="off" spellcheck="false"></label>
+        <div class="btn-row">
+          <button type="button" class="btn primary" data-meta-save>সেভ</button>
+          <button type="button" class="btn" data-meta-clear>মুছুন</button>
+        </div>
+        <div class="result" data-meta-result></div>
+      </div>
+    </div>
+    <div id="settingsList"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div>ডেটা শুধু পড়া হয় (read-only)। অর্ডার, প্রোডাক্ট বা বিজ্ঞাপনে কোনো পরিবর্তন হয় না।</div>
+</footer>
+
+</div>
+
+<script src="js/static-demo.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
