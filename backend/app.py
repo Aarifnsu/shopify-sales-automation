@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, jsonify, request, send_from_directory
 
+import analysis
 import config
 import demo_data
 import meta_client
@@ -128,7 +129,7 @@ def load_sales(store_id, start, end):
         status_store.record(store_id, "shopify", False, str(exc))
         raise DataError("fail", str(exc), 502)
     status_store.record(store_id, "shopify", True, "সফলভাবে ডাটা এসেছে")
-    return {"demo": False, **shopify_client.summarize(orders, start, end)}
+    return {"demo": False, "_orders": orders, **shopify_client.summarize(orders, start, end)}
 
 
 def load_ads(store_id, start, end):
@@ -261,6 +262,7 @@ def store_sales(store_id):
         data = load_sales(store_id, start, end)
     except DataError as exc:
         return _error_response(exc)
+    data.pop("_orders", None)
     return jsonify({"connected": True, "period": PERIOD_LABELS[period],
                     "start": start.isoformat(), "end": end.isoformat(), **data})
 
@@ -292,10 +294,11 @@ def store_analysis(store_id, kind):
     try:
         if kind == "sales":
             data = load_sales(store_id, start, end)
-            items = _sales_analysis(data)
+            orders = data.pop("_orders", [])
+            items = analysis.build(orders)["items"] if orders else _sales_analysis(data)
         else:
             data = load_ads(store_id, start, end)
-            items = _ads_analysis(data)
+            items = analysis.ads_items(data)
     except DataError as exc:
         return _error_response(exc)
     return jsonify({"connected": True, "demo": data["demo"], "items": items, "note": PENDING_NOTE})

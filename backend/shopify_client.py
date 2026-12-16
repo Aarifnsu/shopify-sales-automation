@@ -9,8 +9,20 @@ DHAKA = ZoneInfo("Asia/Dhaka")
 
 ORDERS_QUERY = """
 query Orders($query: String!) {
-  orders(first: 100, query: $query, sortKey: CREATED_AT, reverse: true) {
-    edges { node { id name createdAt totalPriceSet { shopMoney { amount currencyCode } } } }
+  orders(first: 250, query: $query, sortKey: CREATED_AT, reverse: true) {
+    edges { node {
+      id name createdAt cancelledAt sourceName
+      displayFulfillmentStatus displayFinancialStatus
+      totalPriceSet { shopMoney { amount currencyCode } }
+      customAttributes { key value }
+      customer { displayName email numberOfOrders defaultAddress { city province } }
+      shippingAddress { phone city province address1 }
+      customerJourneySummary {
+        firstVisit { utmParameters { source medium campaign } }
+        lastVisit { utmParameters { source medium campaign } }
+      }
+      lineItems(first: 20) { edges { node { title quantity } } }
+    } }
   }
 }
 """
@@ -55,7 +67,7 @@ def fetch_orders(domain, token, start, end):
     return [edge["node"] for edge in data["orders"]["edges"]]
 
 
-def summarize(orders, start, end):
+def summarize(orders, start, end):  # noqa: D401
     """ঢাকার সময় অনুযায়ী প্রতিদিনের হিসাব; অর্ডার না থাকলেও দিনটি শূন্য দিয়ে দেখানো হয়।"""
     by_date = {}
     currency = None

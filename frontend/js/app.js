@@ -26,7 +26,7 @@
       text.textContent = item.text;
       const link = document.createElement("a");
       link.className = "btn small";
-      link.href = "/settings";
+      link.href = "settings.html";
       link.textContent = "সেটিংসে যান";
       box.append(text, link);
       noticesEl.appendChild(box);
