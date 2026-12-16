@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>স্টোর · Shopify Sales Automation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <a class="back" href="/">← হোমে ফিরুন</a>
+      <h1 id="storeName">স্টোর</h1>
+      <span class="mode-badge demo" id="modeBadge"></span>
+    </div>
+    <p class="muted" id="rangeLabel"></p>
+  </header>
+
+  <main class="store-main">
+    <nav class="sub-buttons" aria-label="রিপোর্টের ধরন">
+      <button class="sub-btn active" type="button" data-kind="sales">সেলস রিপোর্ট</button>
+      <button class="sub-btn" type="button" data-kind="ads">অ্যাড অ্যানালাইসিস</button>
+    </nav>
+
+    <section class="period-bar" aria-label="সময়কাল">
+      <div class="period-buttons">
+        <button class="period-btn" type="button" data-period="daily">দৈনিক</button>
+        <button class="period-btn active" type="button" data-period="weekly">সাপ্তাহিক</button>
+        <button class="period-btn" type="button" data-period="monthly">মাসিক</button>
+        <button class="period-btn" type="button" data-period="custom">কাস্টম</button>
+      </div>
+      <div class="custom-range hidden" id="customRange">
+        <label class="field"><span>শুরু</span><input type="date" id="fromDate"></label>
+        <label class="field"><span>শেষ</span><input type="date" id="toDate"></label>
+        <button class="btn primary" type="button" id="applyCustom">দেখুন</button>
+      </div>
+    </section>
+
+    <div class="message hidden" id="message"></div>
+
+    <section class="report" aria-live="polite">
+      <div class="metrics" id="metrics"></div>
+      <h2 class="section-title">দিনভিত্তিক হিসাব</h2>
+      <div class="table-wrap">
+        <table class="days">
+          <thead id="daysHead"></thead>
+          <tbody id="daysBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="analysis">
+      <h2 class="section-title">বিশ্লেষণ</h2>
+      <ul class="analysis-list" id="analysisList"></ul>
+      <p class="muted" id="analysisNote"></p>
+    </section>
+  </main>
+
+  <script src="js/store.js"></script>
+</body>
+</html>

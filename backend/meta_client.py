@@ -1,8 +1,10 @@
 """Meta Marketing API থেকে শুধু পড়ার (read-only) অ্যাড ডাটা। কোনো বদল বা বাজেট পরিবর্তন হয় না।"""
+import json
+from datetime import timedelta
+
 import requests
 
 GRAPH_VERSION = "v21.0"
-INSIGHT_FIELDS = "spend,impressions,clicks,ctr,cpc,actions,action_values,purchase_roas"
 BASE = f"https://graph.facebook.com/{GRAPH_VERSION}"
 
 
@@ -35,11 +37,59 @@ def test_account(ad_account, token):
     return data.get("name") or ad_account
 
 
-def fetch_insights(ad_account, token, date_preset="last_7d"):
-    data = _get(f"{ad_account}/insights", {
-        "fields": INSIGHT_FIELDS,
-        "date_preset": date_preset,
+def fetch_insights(ad_account, token, start, end):
+    """প্রতিদিনের আলাদা সারি (time_increment=1) ফেরত দেয়।"""
+    rows = []
+    url_path = f"{ad_account}/insights"
+    params = {
+        "fields": "spend,impressions,clicks,actions",
+        "time_increment": 1,
+        "time_range": json.dumps({"since": start.isoformat(), "until": end.isoformat()}),
         "access_token": token,
-    })
-    rows = data.get("data", [])
-    return rows[0] if rows else {}
+        "limit": 500,
+    }
+    while True:
+        data = _get(url_path, params)
+        rows.extend(data.get("data", []))
+        next_url = data.get("paging", {}).get("next")
+        if not next_url:
+            break
+        # পরের পাতার জন্য সম্পূর্ণ URL; access_token তার ভেতরেই আছে
+        url_path, params = next_url.replace(BASE + "/", ""), {}
+    return rows
+
+
+def summarize(rows, start, end):
+    by_date = {}
+    for row in rows:
+        purchases = 0
+        for action in row.get("actions", []) or []:
+            if action.get("action_type") == "purchase":
+                purchases += int(float(action.get("value", 0)))
+        by_date[row.get("date_start", "")] = {
+            "spend": float(row.get("spend", 0) or 0),
+            "impressions": int(row.get("impressions", 0) or 0),
+            "clicks": int(row.get("clicks", 0) or 0),
+            "purchases": purchases,
+        }
+
+    days = []
+    totals = {"spend": 0.0, "impressions": 0, "clicks": 0, "purchases": 0}
+    day = start
+    while day <= end:
+        d = by_date.get(day.isoformat(), {"spend": 0.0, "impressions": 0, "clicks": 0, "purchases": 0})
+        for k in totals:
+            totals[k] += d[k]
+        days.append({"date": day.isoformat(), **{k: (round(v, 2) if isinstance(v, float) else v) for k, v in d.items()}})
+        day += timedelta(days=1)
+
+    ctr = round(totals["clicks"] / totals["impressions"] * 100, 2) if totals["impressions"] else 0.0
+    return {
+        "spend": round(totals["spend"], 2),
+        "impressions": totals["impressions"],
+        "clicks": totals["clicks"],
+        "purchases": totals["purchases"],
+        "ctr": ctr,
+        "currency": "BDT",
+        "days": days,
+    }

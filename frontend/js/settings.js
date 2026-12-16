@@ -1,5 +1,6 @@
-// সেটিংস পেজ: Meta টোকেন, প্রতি স্টোরের Shopify/Meta ডোমেইন-টোকেন-অ্যাকাউন্ট, চালু/বন্ধ, টেস্ট।
-// টোকেন ইনপুট কখনো প্রিফিল হয় না; সেভের পর খালি হয়ে যায়। সার্ভার শুধু মাস্ক করা মান ফেরত দেয়।
+// সেটিংস পেজ: Meta টোকেন (একটাই), প্রতি স্টোরের Facebook ও Shopify কানেকশন।
+// প্রতিটি কানেকশনে অবস্থা (সক্রিয় / বিচ্ছিন্ন / ইত্যাদি), সংযুক্ত করা বা বিচ্ছিন্ন করার বাটন, টেস্ট।
+// টোকেন ইনপুট কখনো প্রিফিল হয় না। সার্ভার শুধু মাস্ক করা মান ফেরত দেয়।
 (function () {
   "use strict";
 
@@ -8,8 +9,6 @@
   const metaMasked = metaBox.querySelector("[data-meta-masked]");
   const metaInput = metaBox.querySelector("[data-meta-input]");
   const metaResult = metaBox.querySelector("[data-meta-result]");
-
-  const LABELS = { shopify: "Shopify সেলস", meta: "Meta অ্যাড" };
 
   async function api(path, method, body) {
     const res = await fetch(path, {
@@ -25,26 +24,28 @@
     el.textContent = text;
   }
 
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
   function button(text, cls, onClick) {
-    const b = document.createElement("button");
+    const b = el("button", "btn " + (cls || ""), text);
     b.type = "button";
-    b.className = "btn " + (cls || "");
-    b.textContent = text;
     b.addEventListener("click", onClick);
     return b;
   }
 
   function field(labelText, input) {
-    const wrap = document.createElement("label");
-    wrap.className = "field";
-    const span = document.createElement("span");
-    span.textContent = labelText;
-    wrap.append(span, input);
+    const wrap = el("label", "field");
+    wrap.append(el("span", "", labelText), input);
     return wrap;
   }
 
   function textInput(placeholder, type) {
-    const i = document.createElement("input");
+    const i = el("input");
     i.type = type || "text";
     i.autocomplete = "off";
     i.spellcheck = false;
@@ -52,112 +53,108 @@
     return i;
   }
 
-  function storeBlock(id, s) {
-    const block = document.createElement("section");
-    block.className = "setting-block";
+  // অবস্থার লেবেল। enabled=false হলে সবসময় বিচ্ছিন্ন।
+  function statusPill(enabled, state) {
+    if (!enabled) return ["বিচ্ছিন্ন (Disconnected)", "off"];
+    switch (state) {
+      case "ok": return ["সক্রিয় (Connected)", "on"];
+      case "demo": return ["ডেমো", "demo"];
+      case "fail": return ["কাজ করছে না", "bad"];
+      case "missing": return ["সেটআপ বাকি", "warn"];
+      default: return ["যাচাই বাকি", "warn"];
+    }
+  }
+
+  // একটি কানেকশনের কার্ড: শিরোনাম, অবস্থা, ইনপুট, বাটন, ফলাফল
+  function connectionCard(storeId, kind, title, conn, fields) {
+    const card = el("div", "connection");
+    const head = el("div", "conn-head");
+    head.append(el("strong", "", title));
+    const [text, cls] = statusPill(conn.enabled, conn.state);
+    head.append(el("span", "status " + cls, text));
+
+    const result = el("div", "result");
+    const toggleBtn = button(conn.enabled ? "বিচ্ছিন্ন করুন" : "সংযুক্ত করুন", conn.enabled ? "" : "primary", async () => {
+      await api("/api/settings/store/" + storeId, "POST", { [kind + "_enabled"]: !conn.enabled });
+      load();
+    });
+    const testBtn = button("টেস্ট", "", async () => {
+      setResult(result, true, "যাচাই হচ্ছে…");
+      const r = await api("/api/stores/" + storeId + "/test/" + kind, "POST");
+      setResult(result, r.ok, r.message);
+    });
+
+    const btnRow = el("div", "btn-row");
+    btnRow.append(toggleBtn, testBtn);
+    card.append(head, ...fields, btnRow, result);
+    return card;
+  }
+
+  function storeBlock(id, s, states) {
+    const block = el("section", "setting-block");
     block.dataset.store = id;
+    block.append(el("h2", "", s.name));
 
-    const head = document.createElement("h2");
-    head.textContent = s.name;
+    // Facebook (Meta অ্যাড অ্যাকাউন্ট)
+    const metaAcc = textInput("act_1234567890");
+    metaAcc.value = s.meta_account || "";
+    const metaSave = button("অ্যাকাউন্ট ID সেভ", "", async () => {
+      const r = await api("/api/settings/store/" + id, "POST", { meta_account: metaAcc.value });
+      setResult(metaRes, true, "সেভ হয়েছে। এখন টেস্ট করুন।");
+    });
+    const metaRes = el("div", "result");
+    const metaRow = el("div", "form-row");
+    metaRow.append(field("Facebook অ্যাড অ্যাকাউন্ট ID", metaAcc));
+    const metaFields = [metaRow, el("div", "btn-row")];
+    metaFields[1].append(metaSave);
 
-    // Shopify অংশ
+    const fbCard = connectionCard(id, "meta", "Facebook (Meta অ্যাড)", {
+      enabled: s.meta_enabled, state: states.meta,
+    }, metaFields);
+    fbCard.append(metaRes);
+
+    // Shopify
     const shopDomain = textInput("example.myshopify.com");
     shopDomain.value = s.shopify_domain || "";
     const shopToken = textInput("বর্তমান: " + (s.shopify_token_masked || "নেই"), "password");
-    const shopResult = document.createElement("div");
-    shopResult.className = "result";
-    const shopSave = button("সেভ", "primary", async () => {
+    const shopRes = el("div", "result");
+    const shopSave = button("ডোমেইন ও টোকেন সেভ", "", async () => {
       const body = { shopify_domain: shopDomain.value };
       if (shopToken.value.trim()) body.shopify_token = shopToken.value;
       await api("/api/settings/store/" + id, "POST", body);
       shopToken.value = "";
-      setResult(shopResult, true, "সেভ হয়েছে। এখন টেস্ট করুন।");
+      setResult(shopRes, true, "সেভ হয়েছে। এখন টেস্ট করুন।");
     });
-    const shopClear = button("মুছুন", "", async () => {
-      await api("/api/settings/store/" + id, "POST", { clear: ["shopify_domain", "shopify_token"] });
-      setResult(shopResult, true, "Shopify তথ্য মুছে ফেলা হয়েছে।");
-    });
-    const shopTest = button("টেস্ট", "", async () => {
-      setResult(shopResult, true, "যাচাই হচ্ছে…");
-      const r = await api("/api/stores/" + id + "/test/shopify", "POST");
-      setResult(shopResult, r.ok, r.message);
-    });
-    const shopTog = toggle("shopify", s.shopify_enabled);
-
-    const shopBox = document.createElement("div");
-    shopBox.className = "connection";
-    const shopTitle = document.createElement("strong");
-    shopTitle.textContent = LABELS.shopify;
-    const shopRow = document.createElement("div");
-    shopRow.className = "form-row";
+    const shopRow = el("div", "form-row");
     shopRow.append(field("ডোমেইন", shopDomain), field("Admin API টোকেন", shopToken));
-    const shopBtns = document.createElement("div");
-    shopBtns.className = "btn-row";
-    shopBtns.append(shopSave, shopTest, shopClear, shopTog);
-    shopBox.append(shopTitle, shopRow, shopBtns, shopResult);
+    const shopSaveRow = el("div", "btn-row");
+    shopSaveRow.append(shopSave);
 
-    // Meta অংশ
-    const metaAcc = textInput("act_1234567890");
-    metaAcc.value = s.meta_account || "";
-    const metaResultEl = document.createElement("div");
-    metaResultEl.className = "result";
-    const metaSave = button("সেভ", "primary", async () => {
-      await api("/api/settings/store/" + id, "POST", { meta_account: metaAcc.value });
-      setResult(metaResultEl, true, "অ্যাকাউন্ট ID সেভ হয়েছে। এখন টেস্ট করুন।");
-    });
-    const metaClear = button("মুছুন", "", async () => {
-      await api("/api/settings/store/" + id, "POST", { clear: ["meta_account"] });
-      setResult(metaResultEl, true, "অ্যাকাউন্ট ID মুছে ফেলা হয়েছে।");
-    });
-    const metaTest = button("টেস্ট", "", async () => {
-      setResult(metaResultEl, true, "যাচাই হচ্ছে…");
-      const r = await api("/api/stores/" + id + "/test/meta", "POST");
-      setResult(metaResultEl, r.ok, r.message);
-    });
-    const metaTog = toggle("meta", s.meta_enabled);
+    const shopCard = connectionCard(id, "shopify", "Shopify", {
+      enabled: s.shopify_enabled, state: states.shopify,
+    }, [shopRow, shopSaveRow]);
+    shopCard.append(shopRes);
 
-    const metaBoxEl = document.createElement("div");
-    metaBoxEl.className = "connection";
-    const metaTitle = document.createElement("strong");
-    metaTitle.textContent = LABELS.meta;
-    const metaRow = document.createElement("div");
-    metaRow.className = "form-row";
-    metaRow.append(field("Meta অ্যাড অ্যাকাউন্ট ID", metaAcc));
-    const metaBtns = document.createElement("div");
-    metaBtns.className = "btn-row";
-    metaBtns.append(metaSave, metaTest, metaClear, metaTog);
-    metaBoxEl.append(metaTitle, metaRow, metaBtns, metaResultEl);
-
-    block.append(head, shopBox, metaBoxEl);
+    block.append(fbCard, shopCard);
     return block;
   }
 
-  // চালু/বন্ধ সুইচ। ক্লিকে সাথে সাথে সেভ হয়।
-  function toggle(key, checked) {
-    const label = document.createElement("label");
-    label.className = "toggle";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = !!checked;
-    input.addEventListener("change", async () => {
-      await api("/api/settings/store/" + label.closest("[data-store]").dataset.store, "POST", {
-        [key + "_enabled"]: input.checked,
-      });
-    });
-    label.append(input, document.createTextNode(LABELS[key]));
-    return label;
-  }
-
-  async function render() {
+  async function load() {
     try {
-      const data = await api("/api/settings");
-      metaMasked.textContent = data.meta_token_masked || "নেই";
+      const [settings, stores] = await Promise.all([api("/api/settings"), api("/api/stores")]);
+      metaMasked.textContent = settings.meta_token_masked || "নেই";
+      const stateById = {};
+      stores.forEach((st) => { stateById[st.id] = { shopify: st.shopify.state, meta: st.meta.state }; });
+
       listEl.innerHTML = "";
-      Object.keys(data.stores).forEach((id) => {
-        listEl.appendChild(storeBlock(id, data.stores[id]));
+      // স্টোরের ক্রম সার্ভার থেকে আসে (Style Maniacs, Beauty with Thai, Maniacs Man)
+      stores.forEach((st) => {
+        const s = settings.stores[st.id];
+        if (s) listEl.appendChild(storeBlock(st.id, s, stateById[st.id]));
       });
     } catch (err) {
-      listEl.innerHTML = '<p class="muted">সেটিংস লোড করা যায়নি।</p>';
+      listEl.innerHTML = "";
+      listEl.appendChild(el("p", "muted", "সেটিংস লোড করা যায়নি।"));
     }
   }
 
@@ -176,5 +173,5 @@
     setResult(metaResult, true, "Meta টোকেন মুছে ফেলা হয়েছে।");
   });
 
-  render();
+  load();
 })();

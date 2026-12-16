@@ -1,6 +1,7 @@
 """ড্যাশবোর্ডের ব্যাকএন্ড। ফ্রন্টএন্ডও এখান থেকেই দেখানো হয়। শুধু 127.0.0.1-এ খোলে।"""
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -13,10 +14,27 @@ import shopify_client
 import status_store
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+DHAKA = ZoneInfo("Asia/Dhaka")
 app = Flask(__name__, static_folder=None)
 
 KINDS = ("shopify", "meta")
 STORE_KEYS = ("shopify_domain", "shopify_token", "meta_account")
+PERIOD_LABELS = {
+    "daily": "আজ",
+    "weekly": "গত ৭ দিন",
+    "monthly": "গত ৩০ দিন",
+    "custom": "কাস্টম সময়কাল",
+}
+
+
+class DataError(Exception):
+    """ডেটা আনা যায়নি। state: off | missing | fail"""
+
+    def __init__(self, state, reason, status=200):
+        super().__init__(reason)
+        self.state = state
+        self.reason = reason
+        self.status = status
 
 
 # ---------- helpers ----------
@@ -49,6 +67,30 @@ def _state(store, kind):
     return "ok" if saved["ok"] else "fail"
 
 
+def resolve_range(args):
+    """period ও তারিখ থেকে (period, start, end) বের করে। ভুল হলে ValueError।"""
+    period = args.get("period", "weekly")
+    today = datetime.now(DHAKA).date()
+    if period == "daily":
+        start = end = today
+    elif period == "monthly":
+        start, end = today - timedelta(days=29), today
+    elif period == "custom":
+        try:
+            start = datetime.fromisoformat(args["from"]).date()
+            end = datetime.fromisoformat(args["to"]).date()
+        except (KeyError, ValueError) as exc:
+            raise ValueError("কাস্টম তারিখ ঠিকমতো দিন (শুরু ও শেষ)") from exc
+        if start > end:
+            raise ValueError("শুরুর তারিখ শেষের তারিখের আগে হতে হবে")
+        if (end - start).days > 366:
+            raise ValueError("কাস্টম সময়কাল এক বছরের বেশি হতে পারবে না")
+    else:
+        period = "weekly"
+        start, end = today - timedelta(days=6), today
+    return period, start, end
+
+
 def _settings_payload():
     flags = settings_store.load()
     out = {
@@ -70,11 +112,86 @@ def _settings_payload():
     return out
 
 
+# ---------- data loaders (সেলস ও অ্যাড, রিপোর্ট ও বিশ্লেষণ দুই জায়গায় ব্যবহার হয়) ----------
+
+def load_sales(store_id, start, end):
+    if not _enabled(store_id, "shopify"):
+        raise DataError("off", "Shopify কানেকশন বন্ধ আছে")
+    if config.MODE == "demo":
+        return {"demo": True, **demo_data.sales(store_id, start, end)}
+    st = secrets_store.get_store(store_id)
+    if not _configured(st, "shopify"):
+        raise DataError("missing", "Shopify ডোমেইন বা টোকেন সেটিংসে বসানো হয়নি")
+    try:
+        orders = shopify_client.fetch_orders(st["shopify_domain"], st["shopify_token"], start, end)
+    except shopify_client.ShopifyError as exc:
+        status_store.record(store_id, "shopify", False, str(exc))
+        raise DataError("fail", str(exc), 502)
+    status_store.record(store_id, "shopify", True, "সফলভাবে ডাটা এসেছে")
+    return {"demo": False, **shopify_client.summarize(orders, start, end)}
+
+
+def load_ads(store_id, start, end):
+    if not _enabled(store_id, "meta"):
+        raise DataError("off", "Meta কানেকশন বন্ধ আছে")
+    if config.MODE == "demo":
+        return {"demo": True, **demo_data.ads(store_id, start, end)}
+    st = secrets_store.get_store(store_id)
+    if not _configured(st, "meta"):
+        raise DataError("missing", "Meta অ্যাকাউন্ট ID বা টোকেন সেটিংসে বসানো হয়নি")
+    try:
+        rows = meta_client.fetch_insights(st["meta_account"], secrets_store.get_meta_token(), start, end)
+    except meta_client.MetaError as exc:
+        status_store.record(store_id, "meta", False, str(exc))
+        raise DataError("fail", str(exc), 502)
+    status_store.record(store_id, "meta", True, "সফলভাবে ডাটা এসেছে")
+    return {"demo": False, **meta_client.summarize(rows, start, end)}
+
+
+def _error_response(exc):
+    return jsonify({"connected": False, "state": exc.state, "reason": exc.reason}), exc.status
+
+
+def _range_error(exc):
+    return jsonify({"connected": False, "state": "fail", "reason": str(exc)}), 400
+
+
+def _sales_analysis(data):
+    days = data.get("days", [])
+    items = [
+        {"title": "মোট অর্ডার", "text": f"{data['orders']} টি"},
+        {"title": "মোট আয়", "text": f"{data['revenue']:,.0f} {data['currency']}"},
+    ]
+    if days:
+        best = max(days, key=lambda d: d["orders"])
+        worst = min(days, key=lambda d: d["orders"])
+        items.append({"title": "সবচেয়ে ভালো দিন", "text": f"{best['date']} ({best['orders']} অর্ডার)"})
+        items.append({"title": "সবচেয়ে কম দিন", "text": f"{worst['date']} ({worst['orders']} অর্ডার)"})
+    return items
+
+
+def _ads_analysis(data):
+    return [
+        {"title": "মোট খরচ", "text": f"{data['spend']:,.0f} {data['currency']}"},
+        {"title": "ক্লিক ও CTR", "text": f"{data['clicks']:,} টি ক্লিক, CTR {data['ctr']}%"},
+        {"title": "ক্রয় (purchase)", "text": f"{data['purchases']} টি"},
+    ]
+
+
+PENDING_NOTE = ("কেন বিক্রি হচ্ছে না, কোথায় গ্যাপ, কীভাবে আটকানো যায়, অর্ডার ট্র্যাকিং — "
+                "এই বিশ্লেষণের নিয়মগুলো N8N লজিক থেকে এনে পরের ধাপে যুক্ত হবে।")
+
+
 # ---------- pages ----------
 
 @app.get("/")
 def home():
     return send_from_directory(FRONTEND, "index.html")
+
+
+@app.get("/store")
+def store_page():
+    return send_from_directory(FRONTEND, "store.html")
 
 
 @app.get("/settings")
@@ -134,49 +251,54 @@ def notifications():
 
 @app.get("/api/stores/<store_id>/sales")
 def store_sales(store_id):
-    store = _store_def(store_id)
-    if store is None:
+    if _store_def(store_id) is None:
         return jsonify({"error": "স্টোর পাওয়া যায়নি"}), 404
-    st = secrets_store.get_store(store_id)
-    if not _enabled(store_id, "shopify"):
-        return jsonify({"connected": False, "state": "off", "reason": "Shopify কানেকশন বন্ধ আছে"})
-    if config.MODE == "demo":
-        return jsonify({"connected": True, "demo": True, "period": "গত ৭ দিন",
-                        **demo_data.sales(store_id)})
-    if not _configured(st, "shopify"):
-        return jsonify({"connected": False, "state": "missing",
-                        "reason": "Shopify ডোমেইন বা টোকেন সেটিংসে বসানো হয়নি"})
-    since = (date.today() - timedelta(days=7)).isoformat()
     try:
-        orders = shopify_client.fetch_orders(st["shopify_domain"], st["shopify_token"], since)
-    except shopify_client.ShopifyError as exc:
-        status_store.record(store_id, "shopify", False, str(exc))
-        return jsonify({"connected": False, "state": "fail", "reason": str(exc)}), 502
-    status_store.record(store_id, "shopify", True, "সফলভাবে ডাটা এসেছে")
-    return jsonify({"connected": True, "period": "গত ৭ দিন", **shopify_client.summarize(orders)})
+        period, start, end = resolve_range(request.args)
+    except ValueError as exc:
+        return _range_error(exc)
+    try:
+        data = load_sales(store_id, start, end)
+    except DataError as exc:
+        return _error_response(exc)
+    return jsonify({"connected": True, "period": PERIOD_LABELS[period],
+                    "start": start.isoformat(), "end": end.isoformat(), **data})
 
 
 @app.get("/api/stores/<store_id>/ads")
 def store_ads(store_id):
-    store = _store_def(store_id)
-    if store is None:
+    if _store_def(store_id) is None:
         return jsonify({"error": "স্টোর পাওয়া যায়নি"}), 404
-    st = secrets_store.get_store(store_id)
-    if not _enabled(store_id, "meta"):
-        return jsonify({"connected": False, "state": "off", "reason": "Meta কানেকশন বন্ধ আছে"})
-    if config.MODE == "demo":
-        return jsonify({"connected": True, "demo": True, "period": "গত ৭ দিন",
-                        "insights": demo_data.ads(store_id)})
-    if not _configured(st, "meta"):
-        return jsonify({"connected": False, "state": "missing",
-                        "reason": "Meta অ্যাকাউন্ট ID বা টোকেন সেটিংসে বসানো হয়নি"})
     try:
-        row = meta_client.fetch_insights(st["meta_account"], secrets_store.get_meta_token())
-    except meta_client.MetaError as exc:
-        status_store.record(store_id, "meta", False, str(exc))
-        return jsonify({"connected": False, "state": "fail", "reason": str(exc)}), 502
-    status_store.record(store_id, "meta", True, "সফলভাবে ডাটা এসেছে")
-    return jsonify({"connected": True, "period": "গত ৭ দিন", "insights": row})
+        period, start, end = resolve_range(request.args)
+    except ValueError as exc:
+        return _range_error(exc)
+    try:
+        data = load_ads(store_id, start, end)
+    except DataError as exc:
+        return _error_response(exc)
+    return jsonify({"connected": True, "period": PERIOD_LABELS[period],
+                    "start": start.isoformat(), "end": end.isoformat(), **data})
+
+
+@app.get("/api/stores/<store_id>/analysis/<kind>")
+def store_analysis(store_id, kind):
+    if _store_def(store_id) is None or kind not in ("sales", "ads"):
+        return jsonify({"error": "ভুল অনুরোধ"}), 404
+    try:
+        period, start, end = resolve_range(request.args)
+    except ValueError as exc:
+        return _range_error(exc)
+    try:
+        if kind == "sales":
+            data = load_sales(store_id, start, end)
+            items = _sales_analysis(data)
+        else:
+            data = load_ads(store_id, start, end)
+            items = _ads_analysis(data)
+    except DataError as exc:
+        return _error_response(exc)
+    return jsonify({"connected": True, "demo": data["demo"], "items": items, "note": PENDING_NOTE})
 
 
 # ---------- settings APIs (টোকেন শুধু সার্ভারে লেখা হয়) ----------

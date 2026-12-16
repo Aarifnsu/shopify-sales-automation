@@ -1,7 +1,11 @@
 """Shopify Admin GraphQL থেকে শুধু পড়ার (read-only) ডাটা।"""
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 import requests
 
 API_VERSION = "2025-01"
+DHAKA = ZoneInfo("Asia/Dhaka")
 
 ORDERS_QUERY = """
 query Orders($query: String!) {
@@ -44,16 +48,40 @@ def test_connection(domain, token):
     return data["shop"]["name"]
 
 
-def fetch_orders(domain, token, since_iso):
-    data = _gql(domain, token, ORDERS_QUERY, {"query": f"created_at:>={since_iso}"})
+def fetch_orders(domain, token, start, end):
+    """start ও end (date) দুটোই অন্তর্ভুক্ত। Shopify-র end তারিখ পরের দিনের আগে পর্যন্ত ধরা হয়।"""
+    query = f"created_at:>={start.isoformat()} created_at:<{(end + timedelta(days=1)).isoformat()}"
+    data = _gql(domain, token, ORDERS_QUERY, {"query": query})
     return [edge["node"] for edge in data["orders"]["edges"]]
 
 
-def summarize(orders):
-    total = 0.0
+def summarize(orders, start, end):
+    """ঢাকার সময় অনুযায়ী প্রতিদিনের হিসাব; অর্ডার না থাকলেও দিনটি শূন্য দিয়ে দেখানো হয়।"""
+    by_date = {}
     currency = None
     for order in orders:
         money = order["totalPriceSet"]["shopMoney"]
-        total += float(money["amount"])
         currency = currency or money["currencyCode"]
-    return {"orders": len(orders), "revenue": round(total, 2), "currency": currency or "BDT"}
+        created = datetime.fromisoformat(order["createdAt"].replace("Z", "+00:00")).astimezone(DHAKA)
+        key = created.date().isoformat()
+        row = by_date.setdefault(key, {"orders": 0, "revenue": 0.0})
+        row["orders"] += 1
+        row["revenue"] += float(money["amount"])
+
+    days = []
+    total_orders = 0
+    total_revenue = 0.0
+    day = start
+    while day <= end:
+        row = by_date.get(day.isoformat(), {"orders": 0, "revenue": 0.0})
+        total_orders += row["orders"]
+        total_revenue += row["revenue"]
+        days.append({"date": day.isoformat(), "orders": row["orders"], "revenue": round(row["revenue"], 2)})
+        day += timedelta(days=1)
+
+    return {
+        "orders": total_orders,
+        "revenue": round(total_revenue, 2),
+        "currency": currency or "BDT",
+        "days": days,
+    }
