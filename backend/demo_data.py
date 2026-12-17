@@ -51,3 +51,56 @@ def ads(store_id, start, end):
         "spend": spend, "impressions": impressions, "clicks": clicks,
         "purchases": purchases, "ctr": ctr, "currency": "BDT", "days": days,
     }
+
+
+_PRODUCTS = ["প্রোডাক্ট ১", "প্রোডাক্ট ২", "প্রোডাক্ট ৩", "প্রোডাক্ট ৪", "প্রোডাক্ট ৫", "প্রোডাক্ট ৬"]
+_CITIES = ["Dhaka", "Mirpur", "Uttara", "Dhanmondi", "Chattogram", "Sylhet", "Rajshahi", "Khulna"]
+_SRC = [
+    {"source": "facebook", "medium": "paid_social", "campaign": "120200000011111"},
+    {"source": "facebook", "medium": "organic", "campaign": ""},
+    {"source": "google", "medium": "cpc", "campaign": "g-1"},
+    {"source": "tiktok", "medium": "", "campaign": ""},
+    {"source": "", "medium": "", "campaign": ""},
+]
+
+
+def orders(store_id, start, end):
+    """রিপোর্টের জন্য নকল Shopify অর্ডার। একই স্টোর ও তারিখে একই সেট আসে।"""
+    out = []
+    day = start
+    while day <= end:
+        r = random.Random(f"{store_id}-orders-{day.isoformat()}")
+        n = r.randint(1, 14)
+        for i in range(n):
+            total = r.randint(2, 4)
+            lines = []
+            amount = 0.0
+            for _ in range(total):
+                price = r.randint(300, 900)
+                qty = r.randint(1, 2)
+                amount += price * qty
+                lines.append({"node": {
+                    "title": r.choice(_PRODUCTS), "quantity": qty,
+                    "originalTotalSet": {"shopMoney": {"amount": str(price * qty)}},
+                }})
+            shipping = 60
+            cancelled = r.random() < 0.08
+            src = r.choice(_SRC)
+            phone = f"01{r.choice([3,5,6,7,8,9])}{r.randint(10000000, 99999999)}"
+            out.append({
+                "name": f"#{store_id[:2]}{day.strftime('%m%d')}{i:03d}",
+                "createdAt": f"{day.isoformat()}T{r.randint(0,23):02d}:{r.randint(0,59):02d}:00+06:00",
+                "cancelledAt": f"{day.isoformat()}T23:00:00+06:00" if cancelled else None,
+                "displayFulfillmentStatus": r.choice(["FULFILLED", "IN_TRANSIT", "UNFULFILLED"]),
+                "displayFinancialStatus": r.choice(["PAID", "PENDING", "PENDING"]),
+                "totalPriceSet": {"shopMoney": {"amount": str(amount + shipping), "currencyCode": "BDT"}},
+                "subtotalPriceSet": {"shopMoney": {"amount": str(amount)}},
+                "customAttributes": [],
+                "customer": {"displayName": f"কাস্টমার {r.randint(1, 40)}", "email": "", "numberOfOrders": r.randint(1, 4)},
+                "shippingAddress": {"phone": phone, "city": r.choice(_CITIES), "province": "", "address1": ""},
+                "customerJourneySummary": {"firstVisit": None, "lastVisit": {"utmParameters": src}},
+                "sourceName": "web",
+                "lineItems": {"edges": lines},
+            })
+        day += timedelta(days=1)
+    return out

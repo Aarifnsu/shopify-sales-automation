@@ -8,22 +8,24 @@ from flask import Flask, jsonify, request, send_from_directory
 import analysis
 import config
 import demo_data
+import report as report_mod
 import meta_client
 import secrets_store
 import settings_store
 import shopify_client
 import status_store
 
-FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+ROOT = Path(__file__).resolve().parent.parent
+FRONTEND = ROOT  # index.html, css/, js/ রুটে আছে
 DHAKA = ZoneInfo("Asia/Dhaka")
 app = Flask(__name__, static_folder=None)
 
 KINDS = ("shopify", "meta")
 STORE_KEYS = ("shopify_domain", "shopify_token", "meta_account")
 PERIOD_LABELS = {
-    "daily": "আজ",
+    "daily": "গতকাল",
     "weekly": "গত ৭ দিন",
-    "monthly": "গত ৩০ দিন",
+    "monthly": "গত মাস",
     "custom": "কাস্টম সময়কাল",
 }
 
@@ -69,13 +71,16 @@ def _state(store, kind):
 
 
 def resolve_range(args):
-    """period ও তারিখ থেকে (period, start, end) বের করে। ভুল হলে ValueError।"""
-    period = args.get("period", "weekly")
+    """period ও তারিখ থেকে (period, start, end) বের করে। ভুল হলে ValueError।
+    n8n স্পেস অনুযায়ী: daily = গতকাল, weekly = আগের ৭ দিন, monthly = আগের পুরো মাস।"""
+    period = args.get("period", "daily")
     today = datetime.now(DHAKA).date()
+    yesterday = today - timedelta(days=1)
     if period == "daily":
-        start = end = today
+        start = end = yesterday
     elif period == "monthly":
-        start, end = today - timedelta(days=29), today
+        end = today.replace(day=1) - timedelta(days=1)
+        start = end.replace(day=1)
     elif period == "custom":
         try:
             start = datetime.fromisoformat(args["from"]).date()
@@ -88,8 +93,15 @@ def resolve_range(args):
             raise ValueError("কাস্টম সময়কাল এক বছরের বেশি হতে পারবে না")
     else:
         period = "weekly"
-        start, end = today - timedelta(days=6), today
+        start, end = yesterday - timedelta(days=6), yesterday
     return period, start, end
+
+
+def previous_range(start, end):
+    """ঠিক আগের সমান দিনের সময়কাল (তুলনার জন্য)।"""
+    days = (end - start).days + 1
+    prev_end = start - timedelta(days=1)
+    return prev_end - timedelta(days=days - 1), prev_end
 
 
 def _settings_payload():
@@ -130,6 +142,24 @@ def load_sales(store_id, start, end):
         raise DataError("fail", str(exc), 502)
     status_store.record(store_id, "shopify", True, "সফলভাবে ডাটা এসেছে")
     return {"demo": False, "_orders": orders, **shopify_client.summarize(orders, start, end)}
+
+
+def load_orders(store_id, start, end):
+    """রিপোর্টের জন্য কাঁচা অর্ডার (লাইভ বা ডেমো)।"""
+    if not _enabled(store_id, "shopify"):
+        raise DataError("off", "Shopify কানেকশন বন্ধ আছে")
+    if config.MODE == "demo":
+        return demo_data.orders(store_id, start, end)
+    st = secrets_store.get_store(store_id)
+    if not _configured(st, "shopify"):
+        raise DataError("missing", "Shopify ডোমেইন বা টোকেন সেটিংসে বসানো হয়নি")
+    try:
+        orders = shopify_client.fetch_orders(st["shopify_domain"], st["shopify_token"], start, end)
+    except shopify_client.ShopifyError as exc:
+        status_store.record(store_id, "shopify", False, str(exc))
+        raise DataError("fail", str(exc), 502)
+    status_store.record(store_id, "shopify", True, "সফলভাবে ডাটা এসেছে")
+    return orders
 
 
 def load_ads(store_id, start, end):
@@ -190,18 +220,11 @@ def home():
     return send_from_directory(FRONTEND, "index.html")
 
 
-@app.get("/store")
-def store_page():
-    return send_from_directory(FRONTEND, "store.html")
-
-
-@app.get("/settings")
-def settings_page():
-    return send_from_directory(FRONTEND, "settings.html")
-
-
 @app.get("/<path:filename>")
 def static_files(filename):
+    # শুধু ফ্রন্টএন্ড ফাইল। data/ (টোকেন) ও backend/ কখনো বাইরে যাবে না।
+    if filename != "index.html" and not filename.startswith(("css/", "js/")):
+        return jsonify({"error": "পাওয়া যায়নি"}), 404
     return send_from_directory(FRONTEND, filename)
 
 
@@ -265,6 +288,28 @@ def store_sales(store_id):
     data.pop("_orders", None)
     return jsonify({"connected": True, "period": PERIOD_LABELS[period],
                     "start": start.isoformat(), "end": end.isoformat(), **data})
+
+
+@app.get("/api/stores/<store_id>/report")
+def store_report(store_id):
+    store = _store_def(store_id)
+    if store is None:
+        return jsonify({"error": "স্টোর পাওয়া যায়নি"}), 404
+    try:
+        period, start, end = resolve_range(request.args)
+    except ValueError as exc:
+        return _range_error(exc)
+    prev_start, prev_end = previous_range(start, end)
+    try:
+        cur = load_orders(store_id, start, end)
+        prev = load_orders(store_id, prev_start, prev_end)
+    except DataError as exc:
+        return _error_response(exc)
+    body = report_mod.build(
+        store["name"], cur, prev, period, PERIOD_LABELS[period], start, end, prev_start, prev_end,
+        demo=config.MODE == "demo",
+    )
+    return jsonify(body)
 
 
 @app.get("/api/stores/<store_id>/ads")

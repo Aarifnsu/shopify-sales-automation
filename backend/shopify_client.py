@@ -14,6 +14,7 @@ query Orders($query: String!) {
       id name createdAt cancelledAt sourceName
       displayFulfillmentStatus displayFinancialStatus
       totalPriceSet { shopMoney { amount currencyCode } }
+      subtotalPriceSet { shopMoney { amount } }
       customAttributes { key value }
       customer { displayName email numberOfOrders defaultAddress { city province } }
       shippingAddress { phone city province address1 }
@@ -21,7 +22,7 @@ query Orders($query: String!) {
         firstVisit { utmParameters { source medium campaign } }
         lastVisit { utmParameters { source medium campaign } }
       }
-      lineItems(first: 20) { edges { node { title quantity } } }
+      lineItems(first: 20) { edges { node { title quantity originalTotalSet { shopMoney { amount } } } } }
     } }
   }
 }
