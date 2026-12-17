@@ -15,7 +15,7 @@
     { id: "beauty-thai", name: "Beauty with Thai" },
     { id: "maniacs-man", name: "Maniacs Man" },
   ];
-  const PERIOD_LABELS = { daily: "আজ", weekly: "গত ৭ দিন", monthly: "গত ৩০ দিন", custom: "কাস্টম সময়কাল" };
+  const PERIOD_LABELS = { daily: "গতকাল", weekly: "গত ৭ দিন", monthly: "গত মাস", custom: "কাস্টম সময়কাল" };
 
   // একই বীজে (seed) একই সংখ্যা আসে, তাই প্রতিবার একই ডেমো দেখায়
   function rng(seed) {
@@ -40,18 +40,163 @@
     return out;
   }
 
+  // n8n স্পেস অনুযায়ী: Daily = গতকাল, Weekly = আগের ৭ দিন, Monthly = আগের পুরো মাস
   function resolveRange(q) {
-    const period = q.get("period") || "weekly";
+    const period = q.get("period") || "daily";
     const today = todayDhaka();
-    let start = today, end = today;
-    if (period === "weekly") start = addDays(today, -6);
-    else if (period === "monthly") start = addDays(today, -29);
-    else if (period === "custom") {
+    const yesterday = addDays(today, -1);
+    let start = yesterday, end = yesterday;
+    if (period === "weekly") start = addDays(yesterday, -6);
+    else if (period === "monthly") {
+      const first = today.slice(0, 8) + "01";
+      end = addDays(first, -1);
+      start = end.slice(0, 8) + "01";
+    } else if (period === "custom") {
       start = q.get("from") || ""; end = q.get("to") || "";
       if (!start || !end) return { error: "কাস্টম তারিখ ঠিকমতো দিন (শুরু ও শেষ)" };
       if (start > end) return { error: "শুরুর তারিখ শেষের তারিখের আগে হতে হবে" };
     }
-    return { period: PERIOD_LABELS[period] || PERIOD_LABELS.weekly, start, end };
+    const n = eachDay(start, end).length;
+    const prevEnd = addDays(start, -1);
+    const prevStart = addDays(prevEnd, -(n - 1));
+    return {
+      period: PERIOD_LABELS[period] || PERIOD_LABELS.daily, periodKey: period,
+      start, end, prevStart, prevEnd,
+    };
+  }
+
+  // ---- রিপোর্ট (n8n-এর সব সেকশন) ----
+  function sumDays(id, start, end, tag) {
+    const days = eachDay(start, end).map((d) => {
+      const r = rng(id + "-" + tag + "-" + d);
+      const orders = between(r, 1, 14);
+      const sales = Math.round(orders * (650 + r() * 750));
+      return { date: d, orders, sales };
+    });
+    return {
+      days,
+      orders: days.reduce((a, x) => a + x.orders, 0),
+      sales: days.reduce((a, x) => a + x.sales, 0),
+    };
+  }
+
+  function buildReport(id, storeName, r) {
+    const cur = sumDays(id, r.start, r.end, "cur");
+    const prev = sumDays(id, r.prevStart, r.prevEnd, "cur");
+    const R = rng(id + "-rep-" + r.start + "-" + r.end);
+    const shipping = cur.orders * 60;
+    const totalSales = cur.sales + shipping;
+    const aov = cur.orders ? Math.round(cur.sales / cur.orders) : 0;
+    const cancelled = Math.floor(cur.orders * (0.05 + R() * 0.12));
+    const cancelRatio = cur.orders + cancelled ? +((cancelled / (cur.orders + cancelled)) * 100).toFixed(1) : 0;
+    const repeatRate = +(18 + R() * 20).toFixed(1);
+
+    // সেলস উৎস (UTM-ভিত্তিক)
+    const srcNames = ["Facebook অ্যাড", "Facebook অর্গানিক", "Google", "TikTok", "সরাসরি", "ম্যানুয়াল / COD ফর্ম (অজানা)"];
+    const weights = srcNames.map(() => 0.5 + R());
+    const wsum = weights.reduce((a, b) => a + b, 0);
+    let assigned = 0;
+    const sources = srcNames.map((name, i) => {
+      const last = i === srcNames.length - 1;
+      const o = last ? cur.orders - assigned : Math.min(Math.round((weights[i] / wsum) * cur.orders), cur.orders - assigned);
+      assigned += o;
+      return {
+        name, orders: o, share: cur.orders ? +((o / cur.orders) * 100).toFixed(1) : 0,
+        revenue: o * aov, cancelRate: +(R() * 14).toFixed(1),
+      };
+    });
+    const adShare = +(sources[0].share + sources[2].share + sources[3].share).toFixed(1);
+    const campaigns = [0, 1, 2, 3].map((i) => {
+      const o = Math.max(0, Math.round(cur.orders * (0.12 + R() * 0.1)));
+      return { id: "120" + String(200000000000 + Math.floor(R() * 99999999)) + "-" + i, orders: o, revenue: o * aov, cancelRate: +(R() * 25).toFixed(1) };
+    });
+
+    // লোকেশন
+    const dhakaShare = +(55 + R() * 20).toFixed(1);
+    const areaNames = ["মিরপুর", "ধানমন্ডি", "উত্তরা", "মোহাম্মদপুর", "বনানী", "গুলশান", "মতিঝিল", "বাড্ডা"];
+    const dhakaOrdersTotal = Math.round(cur.orders * dhakaShare / 100);
+    const aw = areaNames.map(() => 0.3 + R());
+    const aws = aw.reduce((a, b) => a + b, 0);
+    const dhakaAreas = areaNames.map((name, i) => {
+      const o = Math.round((aw[i] / aws) * dhakaOrdersTotal);
+      return {
+        name, orders: o, share: cur.orders ? +((o / cur.orders) * 100).toFixed(1) : 0,
+        cancelRate: +(R() * 18).toFixed(1), tag: i < 2 ? "HOT" : i < 4 ? "WARM" : "",
+      };
+    });
+    const outNames = ["চট্টগ্রাম", "সিলেট", "রাজশাহী", "খুলনা", "বরিশাল"];
+    const outOrdersTotal = cur.orders - dhakaOrdersTotal;
+    const ow = outNames.map(() => 0.3 + R());
+    const ows = ow.reduce((a, b) => a + b, 0);
+    const outside = outNames.map((name, i) => {
+      const o = Math.round((ow[i] / ows) * outOrdersTotal);
+      return { name, orders: o, share: cur.orders ? +((o / cur.orders) * 100).toFixed(1) : 0, cancelRate: +(R() * 18).toFixed(1) };
+    });
+
+    // COD
+    const delivered = Math.floor(cur.orders * (0.35 + R() * 0.2));
+    const inTransit = Math.floor(cur.orders * 0.15);
+    const pendingDelivery = Math.max(0, cur.orders - delivered - inTransit);
+    const collected = delivered;
+    const pendingPay = pendingDelivery + inTransit;
+    const collectionRate = collected + pendingPay ? +((collected / (collected + pendingPay)) * 100).toFixed(1) : 0;
+
+    // টপ প্রোডাক্ট
+    const topProducts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
+      const sales = Math.round(cur.sales * (0.22 - i * 0.018) * (0.9 + R() * 0.2));
+      return { name: "প্রোডাক্ট " + (i + 1), sales: Math.max(0, sales), orders: Math.max(0, Math.round(cur.orders * (0.2 - i * 0.015))) };
+    });
+
+    // VIP
+    const vip = [0, 1, 2, 3, 4].map((i) => ({
+      name: "কাস্টমার " + (i + 1),
+      phone: "017000000" + String(10 + i),
+      area: areaNames[i % areaNames.length],
+      orders: 2 + Math.floor(R() * 4),
+      spent: 2500 + Math.floor(R() * 4000),
+      last: r.end,
+    }));
+
+    // তুলনা
+    const comparison = {
+      prevLabel: r.prevStart === r.prevEnd ? r.prevEnd : r.prevStart + " → " + r.prevEnd,
+      rows: [
+        { label: "সেলস", kind: "money", current: cur.sales, previous: prev.sales, change: +(((cur.sales - prev.sales) / (prev.sales || 1)) * 100).toFixed(1), pct: true },
+        { label: "অর্ডার", kind: "count", current: cur.orders, previous: prev.orders, change: +(((cur.orders - prev.orders) / (prev.orders || 1)) * 100).toFixed(1), pct: true },
+        { label: "ক্যান্সেল রেট", kind: "pct", current: cancelRatio, previous: +(cancelRatio + (R() - 0.5) * 6).toFixed(1), change: 0, pp: true, lowerIsBetter: true },
+      ],
+    };
+    const cr = comparison.rows[2];
+    cr.change = +(cr.current - cr.previous).toFixed(1);
+
+    // AI (ডেমো: সংখ্যা থেকে তৈরি)
+    const sgn = comparison.rows[0].change >= 0 ? "বেড়েছে" : "কমেছে";
+    const ai = {
+      summary: storeName + " এই সময়ে " + N(cur.orders) + " অর্ডার থেকে " + T(cur.sales) + " সেলস করেছে। আগের সময়ের তুলনায় সেলস " + Math.abs(comparison.rows[0].change) + "% " + sgn + "। এটি পাবলিক ডেমো, সংখ্যা নকল।",
+      highlights: ["পেইড অ্যাড থেকে " + adShare + "% অর্ডার এসেছে", "শীর্ষ এলাকা " + dhakaAreas[0].name + " (" + dhakaAreas[0].orders + " অর্ডার)"],
+      risks: ["ক্যান্সেল রেশিও " + cancelRatio + "%", "পেন্ডিং পেমেন্ট " + pendingPay + " টি"],
+      areaInsights: ["ঢাকায় " + dhakaShare + "% অর্ডার; " + dhakaAreas[0].name + " ও " + dhakaAreas[1].name + " সবচেয়ে বেশি"],
+      sourceInsights: ["Facebook অ্যাড বড় উৎস; ক্যাম্পেইন ID দিয়ে Ads Manager-এ মিলিয়ে নিন"],
+      actions: [
+        { priority: "উচ্চ", action: "ক্যান্সেল রেশিও কমাতে কনফার্মেশন কল বাড়ান", why: "ক্যান্সেল " + cancelRatio + "%" },
+        { priority: "মধ্যম", action: "শীর্ষ প্রোডাক্টের স্টক ঠিক রাখুন", why: topProducts[0].name + " সবচেয়ে বেশি বিক্রি" },
+        { priority: "নিম্ন", action: "পেন্ডিং COD অর্ডার ফলো-আপ করুন", why: pendingPay + " টি পেন্ডিং" },
+      ],
+    };
+
+    const daily = cur.days.map((d) => ({ date: d.date, sales: d.sales, orders: d.orders }));
+    const rangeLabel = r.start === r.end ? r.start : r.start + " → " + r.end;
+    return {
+      store: storeName, demo: true,
+      periodKey: r.periodKey, periodLabel: r.period, rangeLabel,
+      generatedAt: new Date().toLocaleString("bn-BD", { timeZone: "Asia/Dhaka" }),
+      summary: { totalSales, netSales: cur.sales, orders: cur.orders, aov },
+      adShare, sources, campaigns,
+      location: { dhakaShare, unknownShare: 3.6, dhakaAreas, outside },
+      cod: { collected, pending: pendingPay, collectionRate, cancelled, delivered, inTransit, pendingDelivery },
+      repeatRate, cancelRatio,
+      topProducts, vip, comparison, daily, ai,
+    };
   }
 
   function salesData(id, start, end) {
@@ -82,6 +227,8 @@
   }
 
   const fmt = (n) => Number(n).toLocaleString("en-US");
+  const N = fmt;
+  const T = (n) => "৳" + fmt(Math.round(n));
 
   function salesAnalysis(d) {
     const items = [
@@ -156,6 +303,15 @@
       if (r.error) return { status: 400, body: { connected: false, state: "fail", reason: r.error } };
       const data = m[2] === "sales" ? salesData(m[1], r.start, r.end) : adsData(m[1], r.start, r.end);
       return { status: 200, body: { connected: true, demo: true, period: r.period, start: r.start, end: r.end, ...data } };
+    }
+
+    m = p.match(/^\/api\/stores\/([^/]+)\/report$/);
+    if (m) {
+      const r = resolveRange(q);
+      if (r.error) return { status: 400, body: { connected: false, state: "fail", reason: r.error } };
+      const store = STORES.find((s) => s.id === m[1]);
+      if (!store) return { status: 404, body: { error: "স্টোর পাওয়া যায়নি" } };
+      return { status: 200, body: buildReport(m[1], store.name, r) };
     }
 
     m = p.match(/^\/api\/stores\/([^/]+)\/analysis\/(sales|ads)$/);

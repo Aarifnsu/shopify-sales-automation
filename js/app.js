@@ -56,6 +56,7 @@
     bindSubBars();
     bindPeriodBar();
     bindCustomRange();
+    bindReportActions();
     loadMode();
     showHome();
   }
@@ -217,9 +218,9 @@
 
     // Top stats tiles
     const tiles = [
-      { label: "আজকের অর্ডার", value: totalOrders + " টি", cls: "st-cyan" },
-      { label: "আজকের আয়", value: fmtBDT(totalRevenue), cls: "st-amber" },
-      { label: "আজকের অ্যাড খরচ", value: fmtBDT(totalSpend), cls: "st-pink" },
+      { label: "গতকালের অর্ডার", value: totalOrders + " টি", cls: "st-cyan" },
+      { label: "গতকালের আয়", value: fmtBDT(totalRevenue), cls: "st-amber" },
+      { label: "গতকালের অ্যাড খরচ", value: fmtBDT(totalSpend), cls: "st-pink" },
       { label: "মোট ক্লিক", value: fmt(totalClicks) + " টি", cls: "st-green" },
     ];
     tiles.forEach((t) => {
@@ -300,7 +301,120 @@
   }
 
   // ======== STORE DETAIL ========
+  // Meta অ্যাড অ্যাকাউন্ট কানেক্টেড স্টোর। বাকিগুলোর অ্যাড অ্যানালাইসিস এখনো নেই।
+  const META_CONNECTED = ["maniacs-man"];
+  let lastReport = null;
+
+  // সেলস রিপোর্ট (n8n কাঠামো) বা অ্যাড অ্যানালাইসিস, কোনটা দেখাবে সেটা ঠিক করে
   async function loadStoreData() {
+    const store = STORES.find((s) => s.id === currentStore);
+    const storeName = store ? store.name : currentStore;
+    const header = $("#storeHeader");
+    const notice = $("#storeNotice");
+    const reportWrap = $("#reportWrap");
+    const actions = $("#reportActions");
+    const statsEl = $("#storeStats");
+    const chartBox = $("#chartBox");
+    const analysisEl = $("#storeAnalysis");
+
+    [notice, reportWrap, actions, statsEl, chartBox, analysisEl].forEach((x) => x.classList.add("hidden"));
+    lastReport = null;
+
+    if (currentSub === "ads") {
+      if (!META_CONNECTED.includes(currentStore)) {
+        header.innerHTML = "";
+        header.appendChild(txt("h2", "", storeName));
+        header.appendChild(txt("p", "period-label", "অ্যাড অ্যানালাইসিস"));
+        notice.textContent = "এই স্টোরের Meta অ্যাড অ্যাকাউন্ট এখনো কানেক্ট করা নেই। কানেক্ট হলে এখানে অ্যাড অ্যানালাইসিস দেখাবে।";
+        notice.classList.remove("hidden");
+        return;
+      }
+      statsEl.classList.remove("hidden");
+      chartBox.classList.remove("hidden");
+      analysisEl.classList.remove("hidden");
+      return loadAdsData();
+    }
+
+    // ---- সেলস রিপোর্ট ----
+    header.classList.add("hidden");
+    actions.classList.remove("hidden");
+    reportWrap.classList.remove("hidden");
+    reportWrap.innerHTML = '<p class="rp-note">রিপোর্ট লোড হচ্ছে…</p>';
+
+    const qs = currentPeriod === "custom"
+      ? `period=custom&from=${$("#dateFrom").value}&to=${$("#dateTo").value}`
+      : `period=${currentPeriod}`;
+    try {
+      const r = await fetch(`/api/stores/${currentStore}/report?${qs}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.reason || d.error || "রিপোর্ট লোড হয়নি");
+      lastReport = d;
+      Report.render(reportWrap, d);
+    } catch (err) {
+      reportWrap.innerHTML = "";
+      reportWrap.classList.add("hidden");
+      actions.classList.add("hidden");
+      notice.textContent = "রিপোর্ট দেখানো যাচ্ছে না: " + err.message + ". লাইভ ডেটার রুট এখনো backend-এ যুক্ত হয়নি হলে পরের ধাপে যুক্ত হবে।";
+      notice.classList.remove("hidden");
+    }
+  }
+
+  // ---- কপি / PDF / ডাউনলোড ----
+  function bindReportActions() {
+    $("#btnCopy").addEventListener("click", async () => {
+      if (!lastReport) return;
+      const text = Report.toText(lastReport);
+      try {
+        await navigator.clipboard.writeText(text);
+        flash("রিপোর্ট কপি হয়েছে");
+      } catch (_) {
+        fallbackCopy(text);
+      }
+    });
+    $("#btnPdf").addEventListener("click", () => { if (lastReport) window.print(); });
+    $("#btnDownload").addEventListener("click", downloadHtml);
+  }
+
+  function flash(msg) {
+    const m = $("#actMsg");
+    m.textContent = msg;
+    setTimeout(() => { m.textContent = ""; }, 2500);
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+    ta.remove();
+    flash(ok ? "রিপোর্ট কপি হয়েছে" : "কপি করা যায়নি");
+  }
+
+  async function downloadHtml() {
+    if (!lastReport) return;
+    let css = "";
+    try {
+      css = (await (await fetch("css/style.css")).text()) + "\n" + (await (await fetch("css/report.css")).text());
+    } catch (_) { /* ok */ }
+    const title = `${lastReport.store} — ${lastReport.periodLabel} (${lastReport.rangeLabel})`;
+    const doc = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + "<title>" + title + "</title><style>" + css + "</style></head><body>"
+      + '<div class="wrap">' + $("#reportWrap").innerHTML + "</div></body></html>";
+    const blob = new Blob([doc], { type: "text/html;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${lastReport.store.replace(/\s+/g, "-")}-${lastReport.periodKey}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---- অ্যাড অ্যানালাইসিস (পুরনো লজিক) ----
+  async function loadAdsData() {
     const storeName = STORES.find((s) => s.id === currentStore)?.name || currentStore;
     const header = $("#storeHeader");
     header.innerHTML = "";

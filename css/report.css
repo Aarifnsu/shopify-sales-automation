@@ -1,0 +1,164 @@
+/* সেলস রিপোর্টের স্টাইল। রঙ সব style.css-এর CSS variable থেকে, তাই থিম এক জায়গায়। */
+
+.notice-box {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted);
+  margin: 12px 0;
+}
+
+/* ---- অ্যাকশন বার ---- */
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.act {
+  background: var(--accent);
+  color: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.act:hover { background: var(--hover); }
+.act-msg { color: var(--muted); font-size: 13px; }
+
+/* ---- রিপোর্ট কার্ড ---- */
+.rp-report {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.rp-head {
+  background: linear-gradient(135deg, var(--active), var(--bg));
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rp-kicker { font-size: 12px; color: var(--muted); letter-spacing: .4px; }
+.rp-head h2 { margin: 2px 0; font-size: 1.5rem; font-weight: 900; }
+.rp-period { color: var(--cyan); font-weight: 600; }
+.rp-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; color: var(--muted); }
+.rp-meta .badge { background: var(--amber); color: var(--bg); padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+
+.rp-sec { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.rp-title { margin: 0 0 10px; font-size: 1.05rem; font-weight: 800; }
+.rp-title small { color: var(--muted); font-weight: 400; margin-left: 6px; font-size: 12px; }
+.rp-icon { margin-right: 2px; }
+.rp-subh { margin: 14px 0 6px; font-weight: 700; color: var(--cyan); font-size: 14px; }
+.rp-big { font-size: 1.1rem; font-weight: 700; margin: 0 0 8px; }
+.rp-note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+
+.rp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.rp-kpi {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.rp-kpi small { display: block; color: var(--muted); font-size: 12px; }
+.rp-kpi b { font-size: 1.2rem; color: var(--cyan); }
+.rp-kpi.ok b { color: var(--green); }
+.rp-kpi.warn b { color: var(--amber); }
+.rp-kpi.bad b { color: var(--pink); }
+
+/* ---- টেবিল ---- */
+.rp-tablewrap { overflow-x: auto; margin-top: 6px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rp-table th, .rp-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.rp-table th { color: var(--muted); font-weight: 600; background: var(--card-2); }
+.rp-table .r { text-align: right; }
+.rp-table td.r:empty::before { content: ""; }
+.good { color: var(--green); font-weight: 700; }
+.bad { color: var(--pink); font-weight: 700; }
+
+/* ---- বার ও স্প্লিট বার ---- */
+.rp-bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; min-width: 80px; }
+.rp-bar i { display: block; height: 100%; background: var(--accent); }
+.rp-bar i.alt { background: var(--amber); }
+.rp-split { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--bg); margin: 6px 0; }
+.rp-split i { display: block; height: 100%; }
+
+.rp-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--active);
+  color: var(--ink);
+}
+.rp-tag:empty { display: none; }
+.rp-tag.hot { background: #b33a3a; }
+.rp-tag.warm { background: #b07a1f; }
+
+/* ---- দুই কলাম ---- */
+.rp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 620px) { .rp-cols { grid-template-columns: 1fr; } }
+
+/* ---- AI কার্ড ---- */
+.rp-aisum {
+  background: var(--bg);
+  border-left: 4px solid var(--cyan);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.rp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 620px) { .rp-cards { grid-template-columns: 1fr; } }
+.rp-card { background: var(--bg); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
+.rp-card.good { border-color: var(--green); }
+.rp-card.bad { border-color: var(--pink); }
+.rp-card h4 { margin: 0 0 6px; font-size: 14px; }
+.rp-card ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.rp-pri { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+.rp-pri.p1 { background: #b33a3a; }
+.rp-pri.p2 { background: #b07a1f; }
+.rp-pri.p3 { background: var(--active); }
+
+.rp-foot {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---- প্রিন্ট / PDF: সাদা পটভূমি, বাটন লুকানো, রঙ রাখা ---- */
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff !important; color: #111 !important; }
+  header, #notices, #mainBar, .sub-bar, .period-bar, .custom-range,
+  .report-actions, .foot, #storeHeader, #storeNotice { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .rp-report { background: #fff; border: 0; box-shadow: none; padding: 0; color: #111; }
+  .rp-sec, .rp-kpi, .rp-card, .rp-aisum { background: #fff; color: #111; }
+  .rp-kpi b { color: #1a237e; }
+  .rp-table th { background: #eef2f7; color: #111; }
+  .rp-table th, .rp-table td { color: #111; }
+  .rp-head { color: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .rp-sec { break-inside: avoid; page-break-inside: avoid; }
+  .rp-tablewrap { overflow: visible; }
+}

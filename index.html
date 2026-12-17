@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/report.css">
 </head>
 <body>
 
@@ -57,10 +58,10 @@
 
   <!-- Period bar: appears for sales/ads views -->
   <nav class="bar period-bar hidden" id="periodBar">
-    <button data-period="daily" class="on">আজ</button>
-    <button data-period="weekly">৭ দিন</button>
-    <button data-period="monthly">৩০ দিন</button>
-    <button data-period="custom">কাস্টম</button>
+    <button data-period="daily" class="on">Daily · গতকাল</button>
+    <button data-period="weekly">Weekly · ৭ দিন</button>
+    <button data-period="monthly">Monthly · গত মাস</button>
+    <button data-period="custom">Custom</button>
   </nav>
   <div class="custom-range hidden" id="customRange">
     <div class="form-row">
@@ -81,8 +82,20 @@
   <!-- STORE DETAIL: Sales or Ads -->
   <main id="view-store" class="hidden">
     <div class="store-header" id="storeHeader"></div>
+    <div class="notice-box hidden" id="storeNotice"></div>
+
+    <!-- সেলস রিপোর্ট: কপি / PDF / ডাউনলোড -->
+    <div class="report-actions hidden" id="reportActions">
+      <button class="act" id="btnCopy">রিপোর্ট কপি</button>
+      <button class="act" id="btnPdf">PDF হিসেবে সেভ (প্রিন্ট)</button>
+      <button class="act" id="btnDownload">HTML ডাউনলোড</button>
+      <span class="act-msg" id="actMsg"></span>
+    </div>
+    <div id="reportWrap" class="hidden"></div>
+
+    <!-- অ্যাড অ্যানালাইসিস (Meta কানেক্টেড স্টোর) -->
     <div class="stats" id="storeStats"></div>
-    <div class="chart-box"><canvas id="storeChart"></canvas></div>
+    <div class="chart-box" id="chartBox"><canvas id="storeChart"></canvas></div>
     <div class="analysis-section" id="storeAnalysis"></div>
   </main>
 
@@ -112,6 +125,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="js/static-demo.js"></script>
+<script src="js/report.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
